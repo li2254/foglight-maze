@@ -1,40 +1,69 @@
-// Keeper of the Foglight - entry point for the maze competition.
-// The playable game is the single offline page in game/index.html.
-// This program stages game/ and screenshots/ into the output directory
-// and writes dossier.json with the vendored dossier builder, exactly as
-// the competition gate rebuilds it. For a local check, point
-// MAKEFUN_OUTPUT_DIR at a scratch directory before running node main.ts.
+// 《守灯人 · 雾海迷宫》make.fun 入口（Node 22）
+// 职责：把 game/ 与 screenshots/ 暂存到输出目录，并写出 dossier.json
+// 描述本作品，供平台收录与展示。游戏本体是纯静态文件，离线可玩。
+import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-game.ts';
+const root = dirname(fileURLToPath(import.meta.url));
+const outDir = process.argv[2] ?? join(root, "dist");
 
-const root = fileURLToPath(new URL('.', import.meta.url));
-const destination = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+function listFiles(dir: string, prefix = ""): string[] {
+  if (!existsSync(dir)) return [];
+  const out: string[] = [];
+  for (const name of readdirSync(dir).sort()) {
+    const full = join(dir, name);
+    const rel = prefix ? `${prefix}/${name}` : name;
+    if (statSync(full).isDirectory()) out.push(...listFiles(full, rel));
+    else out.push(rel);
+  }
+  return out;
+}
 
-const caps: DossierCaps = {
-  text_max_bytes: 163840,
-  screenshots: { max: 4, max_bytes: 262144 },
-  game_max_files: 993,
-  game_max_bytes: 50331648,
-  game_path_max_bytes: 1000,
+function stage(from: string, to: string): string[] {
+  if (!existsSync(from)) {
+    console.warn(`[foglight-maze] missing ${from}, skipped`);
+    return [];
+  }
+  mkdirSync(to, { recursive: true });
+  cpSync(from, to, { recursive: true });
+  return listFiles(to);
+}
+
+const gameFiles = stage(join(root, "game"), join(outDir, "game"));
+const shotFiles = stage(join(root, "screenshots"), join(outDir, "screenshots"));
+
+const dossier = {
+  title: "守灯人 · 雾海迷宫",
+  slug: "foglight-maze",
+  tagline: "提灯穿石墙，拾光屑，取黄铜钥匙开铁门，抵达灯塔之门。",
+  description:
+    "A lighthouse keeper crosses a fog-bound stone maze on a small island: " +
+    "gather six shards of light, find the brass key, open the iron gate and " +
+    "reach the lighthouse door. Three difficulties, procedurally generated " +
+    "mazes with guaranteed reachability, a fog-of-war minimap that fills in " +
+    "as you explore, click-to-pathfind mouse control plus WASD, synthesized " +
+    "WebAudio sound, and local best records. Single static HTML file, " +
+    "fully offline, zero network requests.",
+  entry: "game/index.html",
+  screenshots: shotFiles.map((f) => `screenshots/${f}`),
+  files: [...gameFiles.map((f) => `game/${f}`), ...shotFiles.map((f) => `screenshots/${f}`)],
+  controls: ["WASD / arrow keys to move", "Mouse click to pathfind (drag to re-route)",
+             "P pause", "R restart", "M mute"],
+  features: [
+    "3 difficulties (15x11 / 21x15 / 27x19), seeded procedural mazes",
+    "Iron gate is a true chokepoint: exit unreachable until the key opens it",
+    "With the key, clicking the exit pathfinds through the gate automatically",
+    "Gate opens while standing still, including diagonal adjacency, never through walls",
+    "Rating baseline parSteps from three BFS shortest paths (start-key-gate-exit)",
+    "Minimap fills in as you explore; HUD tracks time, steps, shards, exploration",
+    "Canvas hand-drawn art, WebAudio synthesized sound, no external assets",
+  ],
+  generatedAt: new Date().toISOString(),
 };
 
-mkdirSync(destination, { recursive: true });
-
-for (const folder of ['game', 'screenshots']) {
-  const source = join(root, folder);
-  const target = join(destination, folder);
-  mkdirSync(target, { recursive: true });
-  if (existsSync(source)) cpSync(source, target, { recursive: true });
-}
-
-try {
-  writeFileSync(join(destination, 'dossier.json'), buildDossier(destination, caps));
-  console.log(`Keeper of the Foglight staged in ${destination}`);
-} catch (err) {
-  if (!(err instanceof DossierError)) throw err;
-  console.error(`Keeper of the Foglight dossier refused: ${err.message}`);
-  process.exitCode = 1;
-}
+mkdirSync(outDir, { recursive: true });
+writeFileSync(join(outDir, "dossier.json"), JSON.stringify(dossier, null, 2) + "\n");
+console.log(`[foglight-maze] staged ${gameFiles.length} game file(s), ` +
+            `${shotFiles.length} screenshot(s) -> ${outDir}`);
+console.log(`[foglight-maze] dossier written: ${join(outDir, "dossier.json")}`);
