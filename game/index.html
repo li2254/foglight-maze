@@ -1,0 +1,1265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>守灯人 · 雾海迷宫 Keeper of the Foglight</title>
+<style>
+  :root{
+    --ink:#f3ead8; --ink-dim:#b9c4c9; --amber:#f2b04e; --amber-soft:#ffd98a;
+    --panel:#1d2c3a; --panel-edge:#31465a; --accent:#c8553d; --teal:#7fb5ad;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%;}
+  body{
+    background:#101b26; color:var(--ink);
+    font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+    display:flex; align-items:center; justify-content:center; overflow:hidden;
+    user-select:none; -webkit-user-select:none;
+  }
+  #stage{display:flex; gap:18px; padding:18px; align-items:stretch; flex:none; transform-origin:center center;}
+  #board-wrap{
+    position:relative; border-radius:14px; overflow:hidden;
+    box-shadow:0 18px 50px rgba(0,0,0,.55), 0 0 0 1px #2c4256;
+    background:#16222e;
+  }
+  canvas#game{display:block; cursor:pointer;}
+  /* ---------- sidebar HUD ---------- */
+  #side{
+    width:264px; display:flex; flex-direction:column; gap:14px;
+    background:var(--panel); border:1px solid var(--panel-edge);
+    border-radius:14px; padding:16px 16px 14px;
+    box-shadow:0 18px 50px rgba(0,0,0,.45);
+  }
+  #side h1{font-size:21px; letter-spacing:2px; font-weight:700;}
+  #side h1 .en{display:block; font-size:10.5px; letter-spacing:3.5px; color:var(--teal); font-weight:600; margin-top:3px;}
+  .rule{height:1px; background:var(--panel-edge);}
+  .stat-grid{display:grid; grid-template-columns:1fr 1fr; gap:9px;}
+  .stat{background:#16242f; border:1px solid #2a3f52; border-radius:9px; padding:8px 11px;}
+  .stat .k{font-size:11px; color:var(--ink-dim); letter-spacing:1.5px;}
+  .stat .v{font-size:21px; font-weight:700; font-variant-numeric:tabular-nums; margin-top:1px;}
+  .stat .v small{font-size:12px; color:var(--ink-dim); font-weight:500;}
+  .stat .v.amber{color:var(--amber-soft);}
+  #minimap-box{background:#101c27; border:1px solid #2a3f52; border-radius:9px; padding:9px;}
+  #minimap-box .cap{display:flex; justify-content:space-between; font-size:11px; color:var(--ink-dim); letter-spacing:1.5px; margin-bottom:7px;}
+  #minimap-box .cap b{color:var(--amber-soft); font-variant-numeric:tabular-nums;}
+  canvas#minimap{display:block; width:100%; border-radius:5px;}
+  #objective{
+    font-size:13.5px; line-height:1.55; color:var(--ink);
+    background:#22344a; border-left:3px solid var(--amber);
+    border-radius:0 8px 8px 0; padding:9px 12px; min-height:58px;
+  }
+  #objective b{color:var(--amber-soft);}
+  .btn-row{display:flex; gap:8px;}
+  button{
+    font-family:inherit; cursor:pointer; border-radius:9px;
+    border:1px solid var(--panel-edge); background:#24384c; color:var(--ink);
+    font-size:13px; padding:9px 0; flex:1; transition:background .15s, transform .05s;
+  }
+  button:hover{background:#2e465e;}
+  button:active{transform:translateY(1px);}
+  button.primary{background:var(--amber); border-color:#d99a35; color:#3a2703; font-weight:700;}
+  button.primary:hover{background:var(--amber-soft);}
+  #keys-hint{font-size:11.5px; color:var(--ink-dim); line-height:1.9; letter-spacing:.5px;}
+  #keys-hint b{color:var(--ink); background:#2a3f52; border-radius:4px; padding:0 5px; font-weight:600;}
+  /* ---------- overlays ---------- */
+  .overlay{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    background:rgba(13,22,31,.45); z-index:5;
+  }
+  .overlay.hidden{display:none;}
+  .card{
+    background:rgba(24,38,52,.96); border:1px solid #3a556e; border-radius:16px;
+    padding:34px 40px; text-align:center; max-width:640px;
+    box-shadow:0 24px 60px rgba(0,0,0,.6);
+  }
+  .card .lamp{font-size:15px; letter-spacing:6px; color:var(--amber);}
+  .card h2{font-size:40px; letter-spacing:8px; margin:6px 0 2px;}
+  .card .sub{font-size:12px; letter-spacing:4px; color:var(--teal); margin-bottom:16px;}
+  .card p{font-size:14.5px; line-height:1.75; color:var(--ink-dim); margin-bottom:20px;}
+  .card p b{color:var(--ink);}
+  .diff-row{display:flex; gap:12px; justify-content:center;}
+  .diff{
+    width:158px; padding:16px 10px 13px; border-radius:12px; cursor:pointer;
+    background:#1a2b3c; border:1px solid #33506a; transition:all .15s;
+  }
+  .diff:hover{border-color:var(--amber); background:#21364a; transform:translateY(-2px);}
+  .diff .name{font-size:19px; font-weight:700; letter-spacing:3px;}
+  .diff .size{font-size:12px; color:var(--teal); margin:4px 0 7px; font-variant-numeric:tabular-nums;}
+  .diff .desc{font-size:12px; color:var(--ink-dim); line-height:1.6;}
+  .diff .best{font-size:11.5px; color:var(--amber-soft); margin-top:8px; min-height:15px; font-variant-numeric:tabular-nums;}
+  #win-card .grade{
+    font-size:92px; font-weight:800; line-height:1; color:var(--amber);
+    text-shadow:0 0 34px rgba(242,176,78,.45); margin:4px 0 2px;
+  }
+  #win-card .grade-label{font-size:13px; letter-spacing:4px; color:var(--ink-dim); margin-bottom:18px;}
+  .win-stats{display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:20px;}
+  .win-stats .stat .v{font-size:19px;}
+  .card .btn-row{justify-content:center;}
+  .card .btn-row button{flex:0 0 auto; padding:11px 26px; font-size:14.5px;}
+  #toast{
+    position:absolute; left:50%; top:22px; transform:translateX(-50%) translateY(-8px);
+    background:rgba(24,38,52,.94); border:1px solid var(--amber); color:var(--amber-soft);
+    font-size:15px; letter-spacing:1px; padding:9px 22px; border-radius:999px;
+    opacity:0; transition:all .3s; z-index:6; pointer-events:none; white-space:nowrap;
+  }
+  #toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="board-wrap">
+    <canvas id="game" width="1080" height="864"></canvas>
+    <div id="toast"></div>
+
+    <div class="overlay" id="title-overlay">
+      <div class="card">
+        <div class="lamp">✦ &nbsp;✦&nbsp; ✦</div>
+        <h2>守灯人</h2>
+        <div class="sub">雾 海 迷 宫 · KEEPER OF THE FOGLIGHT</div>
+        <p>黄昏的雾漫过石墙花园，灯塔的光还差最后一程。<br>
+        提着油灯穿过迷宫，拾起散落的<b>光屑</b>，取<b>黄铜钥匙</b>开启铁门，<br>
+        抵达<b>灯塔之门</b>——你走过的路，会在地图上逐格点亮。</p>
+        <div class="diff-row">
+          <div class="diff" data-diff="0">
+            <div class="name">微 光</div><div class="size">15 × 11 · 入门</div>
+            <div class="desc">雾还薄，路还短<br>适合第一次守夜</div>
+            <div class="best" id="best-0"></div>
+          </div>
+          <div class="diff" data-diff="1">
+            <div class="name">雾 海</div><div class="size">21 × 15 · 进阶</div>
+            <div class="desc">雾气漫过墙头<br>岔路开始说谎</div>
+            <div class="best" id="best-1"></div>
+          </div>
+          <div class="diff" data-diff="2">
+            <div class="name">长 夜</div><div class="size">27 × 19 · 挑战</div>
+            <div class="desc">夜幕压顶<br>只有油灯陪你</div>
+            <div class="best" id="best-2"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="pause-overlay">
+      <div class="card">
+        <h2 style="font-size:30px;">暂 停</h2>
+        <div class="sub">油 灯 还 亮 着</div>
+        <p>雾不会等你，但这一局可以。</p>
+        <div class="btn-row">
+          <button class="primary" id="btn-resume">继续守夜</button>
+          <button id="btn-restart-pause">重新开始</button>
+          <button id="btn-quit-pause">回到标题</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="win-overlay">
+      <div class="card" id="win-card">
+        <div class="lamp">✦ 灯 塔 已 点 亮 ✦</div>
+        <div class="grade" id="win-grade">S</div>
+        <div class="grade-label" id="win-grade-label">守 夜 人 的 荣 耀</div>
+        <div class="win-stats">
+          <div class="stat"><div class="k">用时</div><div class="v" id="win-time">0:00</div></div>
+          <div class="stat"><div class="k">步数</div><div class="v" id="win-steps">0</div></div>
+          <div class="stat"><div class="k">光屑</div><div class="v" id="win-shards">0/0</div></div>
+          <div class="stat"><div class="k">探索率</div><div class="v" id="win-explore">0%</div></div>
+        </div>
+        <p id="win-best" style="margin-bottom:18px;"></p>
+        <div class="btn-row">
+          <button class="primary" id="btn-next">下一关 →</button>
+          <button id="btn-again">再来一局</button>
+          <button id="btn-quit-win">回到标题</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <aside id="side">
+    <h1>守灯人<span class="en">KEEPER OF THE FOGLIGHT</span></h1>
+    <div class="rule"></div>
+    <div class="stat-grid">
+      <div class="stat"><div class="k">用时 TIME</div><div class="v" id="hud-time">0:00</div></div>
+      <div class="stat"><div class="k">步数 STEPS</div><div class="v" id="hud-steps">0</div></div>
+      <div class="stat"><div class="k">光屑 SHARDS</div><div class="v amber" id="hud-shards">0<small> / 0</small></div></div>
+      <div class="stat"><div class="k">关卡 LEVEL</div><div class="v" id="hud-level">—</div></div>
+    </div>
+    <div id="minimap-box">
+      <div class="cap"><span>雾海地图 · 边走边填</span><b id="hud-explore">探索 0%</b></div>
+      <canvas id="minimap" width="232" height="168"></canvas>
+    </div>
+    <div id="objective">选择难度，开始今晚的守夜。</div>
+    <div class="btn-row">
+      <button id="btn-pause">暂停</button>
+      <button id="btn-restart">重开</button>
+      <button id="btn-mute">静音</button>
+    </div>
+    <div id="keys-hint">
+      <b>W A S D</b> / <b>方向键</b> 移动 · <b>鼠标点击</b> 前往<br>
+      <b>Esc</b> 暂停 · <b>R</b> 重开 · <b>M</b> 静音
+    </div>
+  </aside>
+</div>
+
+<script>
+"use strict";
+/* ================================================================
+   《守灯人 · 雾海迷宫》Keeper of the Foglight
+   原创迷宫探险：程序生成迷宫 + 光屑收集 + 钥匙铁门 + 边走边填地图
+   零外部资源，全部 Canvas 程序化绘制 + WebAudio 合成音效。
+   ================================================================ */
+
+// ---------- 种子 RNG（可复现） ----------
+function mulberry32(seed){
+  let a = seed >>> 0;
+  return function(){
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function hash2(x, y, seed){ // 稳定的每格伪随机（纹理斑点）
+  let h = (x * 374761393 + y * 668265263 + seed * 974634211) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+// ---------- 迷宫生成 ----------
+// 网格：1=墙 0=路。递归回溯 + braid 打环；BFS 验证可达与铁门封路。
+function generateMaze(cols, rows, seed){
+  for(let attempt = 0; attempt < 200; attempt++){
+    const rng = mulberry32(seed + attempt * 7919);
+    const g = Array.from({length: rows}, () => new Array(cols).fill(1));
+    const stack = [[1, 1]]; g[1][1] = 0;
+    const dirs = [[2,0],[-2,0],[0,2],[0,-2]];
+    while(stack.length){
+      const [cx, cy] = stack[stack.length - 1];
+      const opts = dirs.filter(([dx,dy]) => {
+        const nx = cx + dx, ny = cy + dy;
+        return nx > 0 && ny > 0 && nx < cols - 1 && ny < rows - 1 && g[ny][nx] === 1;
+      });
+      if(!opts.length){ stack.pop(); continue; }
+      const [dx, dy] = opts[(rng() * opts.length) | 0];
+      g[cy + dy/2][cx + dx/2] = 0; g[cy + dy][cx + dx] = 0;
+      stack.push([cx + dx, cy + dy]);
+    }
+    // braid：拆掉一部分墙形成环路，减少死胡同挫败感
+    const braid = Math.floor(cols * rows * 0.045);
+    for(let i = 0; i < braid; i++){
+      const x = 1 + ((rng() * (cols - 2)) | 0), y = 1 + ((rng() * (rows - 2)) | 0);
+      if(g[y][x] === 1 && ((g[y][x-1] === 0 && g[y][x+1] === 0) || (g[y-1][x] === 0 && g[y+1][x] === 0)))
+        g[y][x] = 0;
+    }
+    const start = {x: 1, y: 1};
+    const dist = bfs(g, cols, rows, start, null);
+    // 出口：离起点最远的路格（偏向右下）
+    let exit = start, best = -1;
+    for(let y = 1; y < rows - 1; y++) for(let x = 1; x < cols - 1; x++){
+      if(g[y][x] === 0 && dist[y][x] > best){ best = dist[y][x]; exit = {x, y}; }
+    }
+    const path = bfsPath(g, cols, rows, start, exit, null);
+    if(!path || path.length < 12) continue;
+    // 铁门：最短路径中段（55%~70%）一格；封住后出口必须不可达
+    let gate = null;
+    for(let f = 0.62; f >= 0.4 && !gate; f -= 0.04){
+      const c = path[Math.floor(path.length * f)];
+      if(!c || (c.x === start.x && c.y === start.y) || (c.x === exit.x && c.y === exit.y)) continue;
+      const blocked = bfs(g, cols, rows, start, c);
+      if(blocked[exit.y][exit.x] === Infinity) gate = {x: c.x, y: c.y};
+    }
+    if(!gate) continue;
+    // 钥匙：封门状态下可达、离起点较远、优先死胡同
+    const reachNoGate = bfs(g, cols, rows, start, gate);
+    const deadEnds = [], farCells = [];
+    for(let y = 1; y < rows - 1; y++) for(let x = 1; x < cols - 1; x++){
+      if(g[y][x] !== 0 || reachNoGate[y][x] === Infinity) continue;
+      if((x === start.x && y === start.y) || (x === gate.x && y === gate.y)) continue;
+      let open = 0;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) if(g[y+dy][x+dx] === 0) open++;
+      if(open === 1) deadEnds.push({x, y, d: reachNoGate[y][x]});
+      if(reachNoGate[y][x] > path.length * 0.35) farCells.push({x, y, d: reachNoGate[y][x]});
+    }
+    const keyPool = (deadEnds.length ? deadEnds : farCells).sort((a,b) => b.d - a.d);
+    if(!keyPool.length) continue;
+    const key = keyPool[(rng() * Math.min(3, keyPool.length)) | 0];
+    // 光屑：散布死胡同与远角，数量随规模
+    const shardCount = Math.max(4, Math.round(cols * rows / 55));
+    const shardPool = [];
+    for(let y = 1; y < rows - 1; y++) for(let x = 1; x < cols - 1; x++){
+      if(g[y][x] !== 0) continue;
+      if((x===start.x&&y===start.y)||(x===exit.x&&y===exit.y)||(x===gate.x&&y===gate.y)||(x===key.x&&y===key.y)) continue;
+      let open = 0;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) if(g[y+dy][x+dx] === 0) open++;
+      shardPool.push({x, y, score: (open === 1 ? 100 : 0) + dist[y][x] + rng() * 18});
+    }
+    shardPool.sort((a,b) => b.score - a.score);
+    const shards = [];
+    const pickFrom = (pool, limit) => {
+      for(const c of pool){
+        if(shards.length >= limit) break;
+        if(shards.some(s => Math.abs(s.x-c.x) + Math.abs(s.y-c.y) < 4)) continue;
+        shards.push({x: c.x, y: c.y, taken: false});
+      }
+    };
+    // 至少一半光屑放在铁门前（开门前探索有回报），其余散布全图
+    pickFrom(shardPool.filter(c => reachNoGate[c.y][c.x] !== Infinity), Math.ceil(shardCount / 2));
+    pickFrom(shardPool, shardCount);
+    pickFrom(shardPool.filter(c => reachNoGate[c.y][c.x] !== Infinity), shardCount);
+    // 最终验证：开门后一切可达
+    const all = bfs(g, cols, rows, start, null);
+    if(all[exit.y][exit.x] === Infinity || all[key.y][key.x] === Infinity) continue;
+    if(shards.some(s => all[s.y][s.x] === Infinity)) continue;
+    // 评分基线：含取钥匙绕路的真实最短路线三段 BFS 边数之和
+    // start→key（铁门封住时）+ key→gate + gate→exit（铁门视为可通）
+    const parSteps = reachNoGate[key.y][key.x]
+      + bfs(g, cols, rows, key, null)[gate.y][gate.x]
+      + bfs(g, cols, rows, gate, null)[exit.y][exit.x];
+    return {grid: g, cols, rows, start, exit, gate, key, shards,
+            parSteps, seed: seed + attempt * 7919};
+  }
+  throw new Error("maze generation failed");
+}
+function bfs(g, cols, rows, from, blocked){
+  const dist = Array.from({length: rows}, () => new Array(cols).fill(Infinity));
+  const q = [[from.x, from.y]]; dist[from.y][from.x] = 0;
+  for(let head = 0; head < q.length; head++){
+    const [x, y] = q[head];
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx = x+dx, ny = y+dy;
+      if(nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+      if(g[ny][nx] === 1 || dist[ny][nx] !== Infinity) continue;
+      if(blocked && nx === blocked.x && ny === blocked.y) continue;
+      dist[ny][nx] = dist[y][x] + 1; q.push([nx, ny]);
+    }
+  }
+  return dist;
+}
+function bfsPath(g, cols, rows, from, to, blocked){
+  const prev = new Map(); const key = (x,y) => y * cols + x;
+  const q = [[from.x, from.y]]; prev.set(key(from.x, from.y), null);
+  for(let head = 0; head < q.length; head++){
+    const [x, y] = q[head];
+    if(x === to.x && y === to.y){
+      const path = []; let cur = [x, y];
+      while(cur){ path.push({x: cur[0], y: cur[1]}); cur = prev.get(key(cur[0], cur[1])); }
+      return path.reverse();
+    }
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx = x+dx, ny = y+dy;
+      if(nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+      if(g[ny][nx] === 1 || prev.has(key(nx, ny))) continue;
+      if(blocked && nx === blocked.x && ny === blocked.y) continue;
+      prev.set(key(nx, ny), [x, y]); q.push([nx, ny]);
+    }
+  }
+  return null;
+}
+// ---------- WebAudio 合成音效 ----------
+const AudioFX = {
+  ctx: null, master: null, muted: false, ambientStarted: false,
+  ensure(){
+    if(this.ctx) { if(this.ctx.state === "suspended") this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if(!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : 0.9;
+    this.master.connect(this.ctx.destination);
+    this.startAmbient();
+  },
+  tone(freq, dur, type, vol, slideTo, delay){
+    if(!this.ctx) return;
+    const t0 = this.ctx.currentTime + (delay || 0);
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type || "sine"; o.frequency.setValueAtTime(freq, t0);
+    if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(vol || 0.15, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(this.master);
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  },
+  noise(dur, filterFreq, vol, delay){
+    if(!this.ctx) return;
+    const t0 = this.ctx.currentTime + (delay || 0);
+    const len = Math.max(1, (this.ctx.sampleRate * dur) | 0);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for(let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = this.ctx.createBufferSource(); src.buffer = buf;
+    const f = this.ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = filterFreq;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(f); f.connect(g); g.connect(this.master);
+    src.start(t0);
+  },
+  startAmbient(){ // 海浪：滤波噪声 + 缓慢 LFO
+    if(!this.ctx || this.ambientStarted) return;
+    this.ambientStarted = true;
+    const len = this.ctx.sampleRate * 4;
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    let last = 0;
+    for(let i = 0; i < len; i++){ const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.2; }
+    const src = this.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const f = this.ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 420;
+    const g = this.ctx.createGain(); g.gain.value = 0.05;
+    const lfo = this.ctx.createOscillator(); lfo.frequency.value = 0.09;
+    const lfoG = this.ctx.createGain(); lfoG.gain.value = 0.028;
+    lfo.connect(lfoG); lfoG.connect(g.gain);
+    src.connect(f); f.connect(g); g.connect(this.master);
+    src.start(); lfo.start();
+  },
+  step(){ this.noise(0.07, 700, 0.035); },
+  bump(){ this.tone(95, 0.09, "triangle", 0.06, 70); },
+  shard(n){ const base = 880 * Math.pow(1.059, Math.min(n, 8)); this.tone(base, 0.35, "sine", 0.14); this.tone(base * 2, 0.22, "sine", 0.05, null, 0.03); },
+  key(){ this.tone(1318, 0.18, "triangle", 0.14); this.tone(1760, 0.3, "triangle", 0.14, null, 0.1); },
+  gate(){ this.noise(0.7, 300, 0.12); this.tone(140, 0.7, "sawtooth", 0.03, 90); this.tone(659, 0.4, "triangle", 0.1, null, 0.55); },
+  locked(){ this.tone(220, 0.12, "square", 0.05); this.tone(185, 0.16, "square", 0.05, null, 0.1); },
+  win(){ [523, 659, 784, 1046, 1318].forEach((f, i) => this.tone(f, 0.55, "triangle", 0.13, null, i * 0.13)); },
+  click(){ this.tone(660, 0.06, "triangle", 0.07); },
+  setMuted(m){ this.muted = m; if(this.master) this.master.gain.value = m ? 0 : 0.9; }
+};
+
+// ---------- 游戏状态 ----------
+const DIFFS = [
+  {name: "微光", cols: 15, rows: 11},
+  {name: "雾海", cols: 21, rows: 15},
+  {name: "长夜", cols: 27, rows: 19}
+];
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const mini = document.getElementById("minimap");
+const mctx = mini.getContext("2d");
+const BOARD_W = 1080, BOARD_H = 864;
+
+const G = {
+  state: "title",           // title | playing | paused | won
+  diff: 1, level: 1, seed: 20261212,
+  maze: null, cell: 40, ox: 0, oy: 0,
+  px: 0, py: 0,             // 玩家像素坐标（中心）
+  face: 1, walkPhase: 0, moving: false,
+  keys: {}, clickPath: null, clickMark: null,
+  explored: null, exploredCount: 0, floorCount: 0,
+  hasKey: false, gateOpen: 0, gateOpening: false, gateLockedNotified: false, // gateOpen 0..1
+  shardsGot: 0, steps: 0, distAcc: 0, time: 0, started: false,
+  particles: [], floaters: [], shake: 0, bumpCooldown: 0, stepSoundAcc: 0,
+  exitSeen: false, keySeen: false, lastTs: 0, titleMazeSeed: 777
+};
+
+function cellCenter(c){ return {x: G.ox + (c.x + 0.5) * G.cell, y: G.oy + (c.y + 0.5) * G.cell}; }
+function playerCell(){ return {x: Math.floor((G.px - G.ox) / G.cell), y: Math.floor((G.py - G.oy) / G.cell)}; }
+function isWall(cx, cy){
+  const m = G.maze;
+  if(cx < 0 || cy < 0 || cx >= m.cols || cy >= m.rows) return true;
+  if(m.grid[cy][cx] === 1) return true;
+  if(cx === m.gate.x && cy === m.gate.y && G.gateOpen < 0.85) return true;
+  return false;
+}
+
+function newGame(diff, level){
+  G.diff = diff; G.level = level;
+  const d = DIFFS[diff];
+  const grow = Math.min(level - 1, 3);
+  const cols = d.cols + grow * 2, rows = d.rows + grow * 2;
+  G.seed = 20261212 + diff * 100003 + level * 9176;
+  G.maze = generateMaze(cols, rows, G.seed);
+  G.cell = Math.floor(Math.min(BOARD_W / cols, BOARD_H / rows));
+  G.ox = Math.floor((BOARD_W - G.cell * cols) / 2);
+  G.oy = Math.floor((BOARD_H - G.cell * rows) / 2);
+  const s = cellCenter(G.maze.start);
+  G.px = s.x; G.py = s.y; G.face = 1;
+  G.explored = Array.from({length: rows}, () => new Array(cols).fill(false));
+  G.floorCount = 0;
+  for(let y = 0; y < rows; y++) for(let x = 0; x < cols; x++)
+    if(G.maze.grid[y][x] === 0) G.floorCount++;
+  G.exploredCount = 0;
+  G.hasKey = false; G.gateOpen = 0; G.gateOpening = false; G.gateLockedNotified = false;
+  G.shardsGot = 0; G.steps = 0; G.distAcc = 0; G.time = 0; G.started = false;
+  G.clickPath = null; G.clickMark = null;
+  G.particles = []; G.floaters = []; G.exitSeen = false; G.keySeen = false;
+  revealAround();
+  updateHUD();
+  setObjective();
+}
+function revealAround(){
+  const pc = playerCell(); const m = G.maze; const R = 3;
+  for(let y = pc.y - R; y <= pc.y + R; y++) for(let x = pc.x - R; x <= pc.x + R; x++){
+    if(x < 0 || y < 0 || x >= m.cols || y >= m.rows) continue;
+    if(Math.hypot(x - pc.x, y - pc.y) > R + 0.4) continue;
+    if(!G.explored[y][x]){
+      G.explored[y][x] = true;
+      if(m.grid[y][x] === 0) G.exploredCount++;
+    }
+  }
+  if(G.explored[m.exit.y][m.exit.x]) G.exitSeen = true;
+  if(G.explored[m.key.y][m.key.x]) G.keySeen = true;
+}
+function explorePct(){ return G.floorCount ? Math.round(G.exploredCount / G.floorCount * 100) : 0; }
+
+// ---------- HUD ----------
+const $ = id => document.getElementById(id);
+function fmtTime(t){ const m = Math.floor(t / 60), s = Math.floor(t % 60); return m + ":" + String(s).padStart(2, "0"); }
+function updateHUD(){
+  $("hud-time").textContent = fmtTime(G.time);
+  $("hud-steps").textContent = G.steps;
+  $("hud-shards").innerHTML = G.shardsGot + "<small> / " + (G.maze ? G.maze.shards.length : 0) + "</small>";
+  $("hud-level").innerHTML = DIFFS[G.diff].name + " <small>第 " + G.level + " 关</small>";
+  $("hud-explore").textContent = "探索 " + explorePct() + "%";
+}
+function setObjective(){
+  const el = $("objective");
+  if(G.state === "title"){ el.innerHTML = "选择难度，开始今晚的守夜。"; return; }
+  if(G.state === "won"){ el.innerHTML = "灯塔已点亮——<b>守夜完成</b>。"; return; }
+  if(G.gateOpening && G.gateOpen < 1){ el.innerHTML = "铁门正在开启……"; return; }
+  if(G.gateOpen >= 0.85) el.innerHTML = "铁门已开——<b>前往灯塔之门</b>，点亮今晚的光。";
+  else if(G.hasKey) el.innerHTML = "钥匙在手。找到<b>铁门</b>，它封着通往灯塔的路。";
+  else if(G.keySeen) el.innerHTML = "你瞥见了<b>黄铜钥匙</b>的光——在小地图上找金色标记。";
+  else el.innerHTML = "探索迷宫，拾<b>光屑</b>，寻找<b>黄铜钥匙</b>开启铁门。";
+}
+let toastTimer = 0;
+function toast(msg){
+  const el = $("toast"); el.textContent = msg; el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
+}
+
+// ---------- 最佳成绩 ----------
+function loadBest(diff){
+  try{ const v = localStorage.getItem("foglight-best-" + diff); return v ? JSON.parse(v) : null; }
+  catch(e){ return null; }
+}
+function saveBest(diff, rec){
+  try{ localStorage.setItem("foglight-best-" + diff, JSON.stringify(rec)); }catch(e){}
+}
+function refreshBestLabels(){
+  for(let i = 0; i < 3; i++){
+    const b = loadBest(i);
+    $("best-" + i).textContent = b ? ("最佳 " + fmtTime(b.time) + " · " + b.grade + " 级") : "";
+  }
+}
+
+// ---------- 渲染 ----------
+function roundRect(c, x, y, w, h, r){
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+
+function drawBoard(now){
+  const m = G.maze, cell = G.cell;
+  // 背景：黄昏海面与远山剪影（迷宫外围）
+  ctx.fillStyle = "#14222f"; ctx.fillRect(0, 0, BOARD_W, BOARD_H);
+  ctx.fillStyle = "#1a2f42";
+  ctx.beginPath();
+  ctx.moveTo(0, BOARD_H * 0.16);
+  for(let x = 0; x <= BOARD_W; x += 90)
+    ctx.lineTo(x, BOARD_H * 0.16 - 26 - hash2(x, 3, 7) * 44);
+  ctx.lineTo(BOARD_W, 0); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill();
+  // 零星灯火（远处渔船/灯塔光点，克制）
+  ctx.fillStyle = "rgba(255,217,138,.75)";
+  for(let i = 0; i < 14; i++){
+    const x = hash2(i, 11, 5) * BOARD_W, y = 14 + hash2(i, 23, 5) * 70;
+    ctx.beginPath(); ctx.arc(x, y, 1.6, 0, 7); ctx.fill();
+  }
+  // 迷宫基座阴影
+  ctx.fillStyle = "rgba(0,0,0,.35)";
+  roundRect(ctx, G.ox - 10, G.oy - 4, cell * m.cols + 20, cell * m.rows + 22, 12); ctx.fill();
+
+  const shakeX = G.shake > 0 ? (Math.random() - 0.5) * G.shake : 0;
+  const shakeY = G.shake > 0 ? (Math.random() - 0.5) * G.shake : 0;
+  ctx.save(); ctx.translate(shakeX, shakeY);
+
+  // 地面（砂径）
+  for(let y = 0; y < m.rows; y++) for(let x = 0; x < m.cols; x++){
+    if(m.grid[y][x] !== 0) continue;
+    const px = G.ox + x * cell, py = G.oy + y * cell;
+    const v = hash2(x, y, m.seed);
+    ctx.fillStyle = (x + y) % 2 === 0 ? "#e6d9ba" : "#dfd0ab";
+    ctx.fillRect(px, py, cell, cell);
+    ctx.fillStyle = "rgba(160,135,90,.35)";
+    for(let i = 0; i < 3; i++){
+      const sx = px + hash2(x * 3 + i, y, m.seed) * cell;
+      const sy = py + hash2(x, y * 3 + i, m.seed) * cell;
+      ctx.fillRect(sx, sy, 2.2, 2.2);
+    }
+    if(v > 0.86){ // 石板
+      ctx.strokeStyle = "rgba(150,125,85,.5)"; ctx.lineWidth = 1.4;
+      roundRect(ctx, px + 4, py + 4, cell - 8, cell - 8, 4); ctx.stroke();
+    }
+  }
+  // 出口光晕先于墙体（光洒在地面上）
+  drawExitGlow(now);
+  // 墙体（逐行绘制，顶面+立面）
+  const lift = Math.max(5, cell * 0.18);
+  for(let y = 0; y < m.rows; y++) for(let x = 0; x < m.cols; x++){
+    if(m.grid[y][x] !== 1) continue;
+    const px = G.ox + x * cell, py = G.oy + y * cell;
+    const belowOpen = y + 1 >= m.rows || m.grid[y + 1][x] === 0;
+    // 立面
+    ctx.fillStyle = "#2e4856";
+    ctx.fillRect(px, py - lift, cell, cell + lift);
+    // 顶面
+    const v = hash2(x, y, m.seed + 1);
+    ctx.fillStyle = v > 0.5 ? "#557786" : "#4d6d7c";
+    ctx.fillRect(px, py - lift, cell, cell);
+    // 顶面石纹
+    ctx.strokeStyle = "rgba(28,46,58,.45)"; ctx.lineWidth = 1.2;
+    ctx.strokeRect(px + 2.5, py - lift + 2.5, cell - 5, cell - 5);
+    if(v > 0.72){ // 苔痕
+      ctx.fillStyle = "rgba(110,160,120,.5)";
+      ctx.beginPath();
+      ctx.ellipse(px + cell * (0.25 + v * 0.4), py - lift + cell * 0.3, cell * 0.16, cell * 0.09, v * 3, 0, 7);
+      ctx.fill();
+    }
+    // 迎光描边（下方临路时立面受暖光）
+    if(belowOpen){
+      ctx.fillStyle = "rgba(242,176,78,.20)";
+      ctx.fillRect(px, py + cell - lift, cell, lift);
+      ctx.fillStyle = "rgba(255,230,180,.55)";
+      ctx.fillRect(px, py + cell - lift, cell, 2);
+    }
+  }
+  drawGate(now);
+  drawShards(now);
+  drawKey(now);
+  drawExit(now);
+  if(G.clickMark) drawClickMark(now);
+  drawPlayer(now);
+  // 雾与灯光：未探索压暗（结构可辨），油灯暖光圈
+  drawFogAndLight(now);
+  // 灯塔信标穿透雾气：出口标牌始终可读（主题设定，也让目标明确）
+  if(G.state !== "title") drawExit(now);
+  // 粒子与飘字画在雾之上，保证提示文字始终可读
+  drawParticles();
+  drawFloaters();
+  ctx.restore();
+}
+
+function drawFogAndLight(now){
+  const m = G.maze, cell = G.cell;
+  if(G.state === "title") return; // 标题界面展示完整迷宫
+  for(let y = 0; y < m.rows; y++) for(let x = 0; x < m.cols; x++){
+    if(G.explored[y][x]) continue;
+    ctx.fillStyle = "rgba(16,30,44,.62)";
+    ctx.fillRect(G.ox + x * cell, G.oy + y * cell - cell * 0.18, cell, cell * 1.18);
+  }
+  // 油灯光晕
+  const flicker = 1 + Math.sin(now * 0.011) * 0.03 + Math.sin(now * 0.047) * 0.02;
+  const R = cell * 4.6 * flicker;
+  const grad = ctx.createRadialGradient(G.px, G.py, cell * 0.4, G.px, G.py, R);
+  grad.addColorStop(0, "rgba(255,196,96,.30)");
+  grad.addColorStop(0.55, "rgba(255,176,78,.13)");
+  grad.addColorStop(1, "rgba(255,176,78,0)");
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(G.px, G.py, R, 0, 7); ctx.fill();
+  // 画面边缘轻微暗角
+  const vg = ctx.createRadialGradient(BOARD_W/2, BOARD_H/2, BOARD_H * 0.42, BOARD_W/2, BOARD_H/2, BOARD_H * 0.85);
+  vg.addColorStop(0, "rgba(8,16,24,0)");
+  vg.addColorStop(1, "rgba(8,16,24,.34)");
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, BOARD_W, BOARD_H);
+}
+
+function drawExitGlow(now){
+  const c = cellCenter(G.maze.exit), cell = G.cell;
+  const pulse = 0.75 + Math.sin(now * 0.003) * 0.25;
+  const grad = ctx.createRadialGradient(c.x, c.y, 4, c.x, c.y, cell * 2.1);
+  grad.addColorStop(0, "rgba(255,214,130," + (0.5 * pulse) + ")");
+  grad.addColorStop(1, "rgba(255,214,130,0)");
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(c.x, c.y, cell * 2.1, 0, 7); ctx.fill();
+}
+function drawExit(now){
+  const c = cellCenter(G.maze.exit), cell = G.cell;
+  const w = cell * 0.72, h = cell * 1.02;
+  const x = c.x - w / 2, y = c.y + cell * 0.46 - h;
+  // 石拱门
+  ctx.fillStyle = "#3c5a6b";
+  ctx.beginPath();
+  ctx.moveTo(x - 4, y + h); ctx.lineTo(x - 4, y + h * 0.34);
+  ctx.quadraticCurveTo(c.x, y - h * 0.22, x + w + 4, y + h * 0.34);
+  ctx.lineTo(x + w + 4, y + h); ctx.closePath(); ctx.fill();
+  // 门内暖光
+  const grad = ctx.createLinearGradient(0, y, 0, y + h);
+  grad.addColorStop(0, "#ffe9b0"); grad.addColorStop(1, "#f2a84e");
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(x + 3, y + h); ctx.lineTo(x + 3, y + h * 0.38);
+  ctx.quadraticCurveTo(c.x, y - h * 0.08, x + w - 3, y + h * 0.38);
+  ctx.lineTo(x + w - 3, y + h); ctx.closePath(); ctx.fill();
+  // 门楣小灯塔纹
+  ctx.fillStyle = "#8a5a1d";
+  ctx.fillRect(c.x - 2.5, y + h * 0.16, 5, h * 0.3);
+  ctx.beginPath(); ctx.arc(c.x, y + h * 0.13, 4.5, 0, 7); ctx.fill();
+  // 出口标牌
+  const label = "出口 EXIT";
+  ctx.font = "700 " + Math.max(12, cell * 0.34) + "px 'PingFang SC','Microsoft YaHei',sans-serif";
+  const tw = ctx.measureText(label).width;
+  const bob = Math.sin(now * 0.004) * 2.5;
+  const ly = y - h * 0.30 + bob;
+  ctx.fillStyle = "rgba(24,38,52,.92)";
+  roundRect(ctx, c.x - tw / 2 - 9, ly - cell * 0.30, tw + 18, cell * 0.46, 7); ctx.fill();
+  ctx.strokeStyle = "#f2b04e"; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.fillStyle = "#ffd98a"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(label, c.x, ly - cell * 0.06);
+  // 下指小三角
+  ctx.fillStyle = "#f2b04e";
+  ctx.beginPath();
+  ctx.moveTo(c.x - 6, ly + cell * 0.17); ctx.lineTo(c.x + 6, ly + cell * 0.17); ctx.lineTo(c.x, ly + cell * 0.30);
+  ctx.closePath(); ctx.fill();
+}
+function drawGate(now){
+  const m = G.maze, cell = G.cell;
+  const px = G.ox + m.gate.x * cell, py = G.oy + m.gate.y * cell;
+  const open = G.gateOpen;
+  // 门框
+  ctx.fillStyle = "#24384a";
+  ctx.fillRect(px + 1, py - cell * 0.16, 5, cell * 1.16);
+  ctx.fillRect(px + cell - 6, py - cell * 0.16, 5, cell * 1.16);
+  ctx.fillRect(px, py - cell * 0.20, cell, 6);
+  // 铁栅（开启时上收）
+  const barsH = cell * 1.12 * (1 - open * 0.92);
+  ctx.fillStyle = "#1b2836";
+  const n = 5;
+  for(let i = 0; i < n; i++){
+    const bx = px + cell * (0.14 + i * 0.18);
+    ctx.fillRect(bx, py - cell * 0.14, 4, barsH);
+    ctx.beginPath(); // 栅尖
+    ctx.moveTo(bx - 1, py - cell * 0.14 + barsH);
+    ctx.lineTo(bx + 5, py - cell * 0.14 + barsH);
+    ctx.lineTo(bx + 2, py - cell * 0.14 + barsH + 7);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = "#2c4256";
+  ctx.fillRect(px + 3, py + cell * 0.30 - cell * 1.0 * open, cell - 6, 5);
+  if(open < 0.5){ // 锁
+    const cx = px + cell / 2, cy = py + cell * 0.52;
+    ctx.strokeStyle = "#c9973f"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(cx, cy - 6, 6, Math.PI, 0); ctx.stroke();
+    ctx.fillStyle = "#e0aa4a";
+    roundRect(ctx, cx - 8, cy - 6, 16, 14, 3); ctx.fill();
+    ctx.fillStyle = "#5e3f10";
+    ctx.beginPath(); ctx.arc(cx, cy + 0, 2.6, 0, 7); ctx.fill();
+    ctx.fillRect(cx - 1.2, cy, 2.4, 5);
+  }
+}
+function drawShards(now){
+  const cell = G.cell;
+  for(const s of G.maze.shards){
+    if(s.taken) continue;
+    if(G.state !== "title" && !G.explored[s.y][s.x]) continue; // 雾中不透光
+    const c = cellCenter(s);
+    const bob = Math.sin(now * 0.004 + s.x * 1.7 + s.y) * cell * 0.06;
+    const r = cell * 0.20;
+    const grad = ctx.createRadialGradient(c.x, c.y + bob, 2, c.x, c.y + bob, cell * 0.62);
+    grad.addColorStop(0, "rgba(140,230,220,.5)");
+    grad.addColorStop(1, "rgba(140,230,220,0)");
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.arc(c.x, c.y + bob, cell * 0.62, 0, 7); ctx.fill();
+    // 菱形光屑
+    ctx.save(); ctx.translate(c.x, c.y + bob);
+    ctx.rotate(Math.sin(now * 0.002 + s.x) * 0.35);
+    ctx.fillStyle = "#a8ece2";
+    ctx.beginPath();
+    ctx.moveTo(0, -r); ctx.lineTo(r * 0.62, 0); ctx.lineTo(0, r); ctx.lineTo(-r * 0.62, 0);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.85)";
+    ctx.beginPath();
+    ctx.moveTo(0, -r); ctx.lineTo(r * 0.62, 0); ctx.lineTo(0, 0);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+}
+function drawKey(now){
+  if(G.hasKey || G.gateOpen > 0) return;
+  if(G.state !== "title" && !G.explored[G.maze.key.y][G.maze.key.x]) return;
+  const c = cellCenter(G.maze.key), cell = G.cell;
+  const bob = Math.sin(now * 0.0045) * cell * 0.07;
+  const grad = ctx.createRadialGradient(c.x, c.y + bob, 2, c.x, c.y + bob, cell * 0.7);
+  grad.addColorStop(0, "rgba(255,205,100,.55)");
+  grad.addColorStop(1, "rgba(255,205,100,0)");
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(c.x, c.y + bob, cell * 0.7, 0, 7); ctx.fill();
+  ctx.save(); ctx.translate(c.x, c.y + bob); ctx.rotate(-0.6);
+  ctx.strokeStyle = "#e8b34e"; ctx.lineWidth = Math.max(3, cell * 0.09); ctx.lineCap = "round";
+  ctx.beginPath(); ctx.arc(-cell * 0.16, 0, cell * 0.15, 0, 7); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-cell * 0.03, 0); ctx.lineTo(cell * 0.34, 0);
+  ctx.moveTo(cell * 0.24, 0); ctx.lineTo(cell * 0.24, cell * 0.15);
+  ctx.moveTo(cell * 0.34, 0); ctx.lineTo(cell * 0.34, cell * 0.19);
+  ctx.stroke();
+  ctx.restore();
+  // 标牌
+  ctx.font = "700 " + Math.max(11, cell * 0.30) + "px 'PingFang SC','Microsoft YaHei',sans-serif";
+  ctx.textAlign = "center";
+  const label = "钥匙";
+  const tw = ctx.measureText(label).width;
+  ctx.fillStyle = "rgba(24,38,52,.9)";
+  roundRect(ctx, c.x - tw/2 - 7, c.y - cell * 0.86 + bob, tw + 14, cell * 0.42, 6); ctx.fill();
+  ctx.fillStyle = "#ffd98a"; ctx.textBaseline = "middle";
+  ctx.fillText(label, c.x, c.y - cell * 0.64 + bob);
+}
+function drawClickMark(now){
+  const c = cellCenter(G.clickMark);
+  const t = (now % 900) / 900;
+  ctx.strokeStyle = "rgba(255,217,138," + (0.9 - t * 0.6) + ")";
+  ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.arc(c.x, c.y, 6 + t * G.cell * 0.34, 0, 7); ctx.stroke();
+  ctx.fillStyle = "#ffd98a";
+  ctx.beginPath(); ctx.arc(c.x, c.y, 3, 0, 7); ctx.fill();
+}
+function drawPlayer(now){
+  const cell = G.cell;
+  const bob = G.moving ? Math.abs(Math.sin(G.walkPhase)) * cell * 0.07 : Math.sin(now * 0.003) * cell * 0.02;
+  const x = G.px, y = G.py - bob;
+  // 脚下影子
+  ctx.fillStyle = "rgba(20,30,40,.35)";
+  ctx.beginPath(); ctx.ellipse(x, G.py + cell * 0.34, cell * 0.30, cell * 0.11, 0, 0, 7); ctx.fill();
+  ctx.save(); ctx.translate(x, y); ctx.scale(G.face, 1);
+  const s = cell / 37; // 以 37px 格为基准缩放（角色略大于一格，醒目）
+  // 斗篷
+  ctx.fillStyle = "#2f5d63";
+  ctx.beginPath();
+  ctx.moveTo(-11 * s, 15 * s);
+  ctx.quadraticCurveTo(-14 * s, -6 * s, -6 * s, -16 * s);
+  ctx.quadraticCurveTo(0, -21 * s, 7 * s, -16 * s);
+  ctx.quadraticCurveTo(14 * s, -4 * s, 12 * s, 15 * s);
+  ctx.quadraticCurveTo(0, 19 * s, -11 * s, 15 * s);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.10)";
+  ctx.beginPath();
+  ctx.moveTo(-6 * s, -16 * s);
+  ctx.quadraticCurveTo(0, -21 * s, 7 * s, -16 * s);
+  ctx.quadraticCurveTo(2 * s, -10 * s, -3 * s, -10 * s);
+  ctx.closePath(); ctx.fill();
+  // 脸
+  ctx.fillStyle = "#f2d5b8";
+  ctx.beginPath(); ctx.arc(1.5 * s, -11 * s, 6.4 * s, 0, 7); ctx.fill();
+  // 兜帽
+  ctx.fillStyle = "#275058";
+  ctx.beginPath();
+  ctx.arc(0, -12 * s, 8.6 * s, Math.PI * 0.95, Math.PI * 2.05);
+  ctx.quadraticCurveTo(6 * s, -19 * s, 0, -20.5 * s);
+  ctx.quadraticCurveTo(-8 * s, -19 * s, -8.4 * s, -12 * s);
+  ctx.closePath(); ctx.fill();
+  // 眼睛
+  ctx.fillStyle = "#26313a";
+  ctx.beginPath(); ctx.arc(4.4 * s, -11 * s, 1.15 * s, 0, 7); ctx.fill();
+  // 围巾
+  ctx.fillStyle = "#c8553d";
+  roundRect(ctx, -6.5 * s, -5.5 * s, 14 * s, 4.6 * s, 2.2 * s); ctx.fill();
+  const scarfWave = Math.sin(now * 0.006 + G.walkPhase) * 2 * s;
+  ctx.beginPath();
+  ctx.moveTo(-6 * s, -4 * s);
+  ctx.quadraticCurveTo(-13 * s, -1 * s + scarfWave, -15 * s, 5 * s + scarfWave);
+  ctx.lineTo(-10.5 * s, 6.5 * s + scarfWave);
+  ctx.quadraticCurveTo(-9 * s, 1 * s, -4 * s, -1 * s);
+  ctx.closePath(); ctx.fill();
+  // 提灯的手臂 + 油灯
+  const swing = G.moving ? Math.sin(G.walkPhase) * 3 * s : Math.sin(now * 0.003) * 1.2 * s;
+  ctx.strokeStyle = "#2f5d63"; ctx.lineWidth = 4.6 * s; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(6 * s, -2 * s); ctx.lineTo(13 * s, 3 * s + swing * 0.4); ctx.stroke();
+  const lx = 15 * s, ly = 7 * s + swing;
+  const lgrad = ctx.createRadialGradient(lx, ly, 2, lx, ly, 26 * s);
+  lgrad.addColorStop(0, "rgba(255,214,130,.85)");
+  lgrad.addColorStop(1, "rgba(255,214,130,0)");
+  ctx.fillStyle = lgrad;
+  ctx.beginPath(); ctx.arc(lx, ly, 26 * s, 0, 7); ctx.fill();
+  ctx.strokeStyle = "#4a3a22"; ctx.lineWidth = 1.8 * s;
+  ctx.beginPath(); ctx.moveTo(13 * s, 3 * s + swing * 0.4); ctx.lineTo(lx, ly - 7 * s); ctx.stroke();
+  ctx.fillStyle = "#5e4a26";
+  roundRect(ctx, lx - 4.6 * s, ly - 7 * s, 9.2 * s, 3 * s, 1.4 * s); ctx.fill();
+  ctx.fillStyle = "#ffca6a";
+  roundRect(ctx, lx - 3.8 * s, ly - 4 * s, 7.6 * s, 9 * s, 2 * s); ctx.fill();
+  ctx.fillStyle = "#fff3cf";
+  ctx.beginPath(); ctx.ellipse(lx, ly + 0.5 * s, 2.1 * s, 3.4 * s, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = "#5e4a26";
+  roundRect(ctx, lx - 4.6 * s, ly + 5 * s, 9.2 * s, 2.6 * s, 1.2 * s); ctx.fill();
+  ctx.restore();
+}
+function drawParticles(){
+  for(const p of G.particles){
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawFloaters(){
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  for(const f of G.floaters){
+    ctx.globalAlpha = Math.max(0, f.life / f.maxLife);
+    ctx.font = "700 " + f.size + "px 'PingFang SC','Microsoft YaHei',sans-serif";
+    ctx.fillStyle = f.color;
+    ctx.fillText(f.text, f.x, f.y);
+  }
+  ctx.globalAlpha = 1;
+}
+function burst(x, y, color, n, speed){
+  for(let i = 0; i < n; i++){
+    const a = Math.random() * Math.PI * 2, v = (0.3 + Math.random() * 0.7) * speed;
+    G.particles.push({x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 26,
+      r: 1.6 + Math.random() * 2.6, life: 0.55 + Math.random() * 0.4,
+      maxLife: 0.95, color});
+  }
+}
+function floater(x, y, text, color, size){
+  G.floaters.push({x, y, text, color, size: size || 17, life: 1.15, maxLife: 1.15});
+}
+
+// ---------- 小地图（边走边填） ----------
+function drawMinimap(now){
+  const m = G.maze;
+  mctx.fillStyle = "#0d1824"; mctx.fillRect(0, 0, mini.width, mini.height);
+  if(!m) return;
+  const cw = mini.width / m.cols, ch = mini.height / m.rows;
+  for(let y = 0; y < m.rows; y++) for(let x = 0; x < m.cols; x++){
+    // 小地图边走边填：未探索只画统一雾格（不区分墙/路，不泄露迷宫结构）
+    mctx.fillStyle = !G.explored[y][x] ? "#162636"
+      : m.grid[y][x] === 1 ? "#33505f" : "#d9c9a3";
+    mctx.fillRect(x * cw + 0.5, y * ch + 0.5, cw - 1, ch - 1);
+  }
+  const dot = (c, color, r) => {
+    mctx.fillStyle = color;
+    mctx.beginPath(); mctx.arc((c.x + 0.5) * cw, (c.y + 0.5) * ch, r, 0, 7); mctx.fill();
+  };
+  for(const s of m.shards)
+    if(!s.taken && G.explored[s.y][s.x]) dot(s, "#7fd8cc", 2.4);
+  if(!G.hasKey && G.gateOpen === 0 && G.explored[m.key.y][m.key.x])
+    dot(m.key, "#ffd98a", 3.2);
+  if(G.gateOpen < 0.85 && G.explored[m.gate.y][m.gate.x]){
+    mctx.fillStyle = "#c8553d";
+    mctx.fillRect(m.gate.x * cw + 1, m.gate.y * ch + 1, cw - 2, ch - 2);
+  }
+  if(G.exitSeen || G.hasKey){
+    const pulse = 3.4 + Math.sin(now * 0.006) * 1.1;
+    dot(m.exit, "#f2b04e", pulse);
+    mctx.strokeStyle = "rgba(255,217,138,.9)"; mctx.lineWidth = 1.4;
+    mctx.beginPath(); mctx.arc((m.exit.x + 0.5) * cw, (m.exit.y + 0.5) * ch, pulse + 2.6, 0, 7); mctx.stroke();
+  }
+  // 玩家
+  const pc = playerCell();
+  dot(pc, "#ffffff", 3.6);
+  mctx.strokeStyle = "#f2b04e"; mctx.lineWidth = 2;
+  mctx.beginPath(); mctx.arc((pc.x + 0.5) * cw, (pc.y + 0.5) * ch, 5.4, 0, 7); mctx.stroke();
+}
+
+// ---------- 移动与碰撞 ----------
+function tryMove(dx, dy){
+  // 圆形碰撞 + 穿透推出：贴墙滑动顺滑，转角不会卡死
+  const r = G.cell * 0.29;
+  const startX = G.px, startY = G.py;
+  const resolve = () => {
+    for(let iter = 0; iter < 3; iter++){
+      const minCx = Math.floor((G.px - r - G.ox) / G.cell);
+      const maxCx = Math.floor((G.px + r - G.ox) / G.cell);
+      const minCy = Math.floor((G.py - r - G.oy) / G.cell);
+      const maxCy = Math.floor((G.py + r - G.oy) / G.cell);
+      let pushed = false;
+      for(let cy = minCy; cy <= maxCy; cy++) for(let cx = minCx; cx <= maxCx; cx++){
+        if(!isWall(cx, cy)) continue;
+        const cellL = G.ox + cx * G.cell, cellT = G.oy + cy * G.cell;
+        const nearX = Math.max(cellL, Math.min(G.px, cellL + G.cell));
+        const nearY = Math.max(cellT, Math.min(G.py, cellT + G.cell));
+        const ddx = G.px - nearX, ddy = G.py - nearY;
+        const d2 = ddx * ddx + ddy * ddy;
+        if(d2 >= r * r) continue;
+        if(d2 > 0.0001){
+          const d = Math.sqrt(d2);
+          G.px = nearX + ddx / d * r;
+          G.py = nearY + ddy / d * r;
+        } else { // 圆心在墙内：沿最小穿透轴推出
+          const left = G.px - cellL, right = cellL + G.cell - G.px;
+          const top = G.py - cellT, bottom = cellT + G.cell - G.py;
+          const m = Math.min(left, right, top, bottom);
+          if(m === left) G.px = cellL - r;
+          else if(m === right) G.px = cellL + G.cell + r;
+          else if(m === top) G.py = cellT - r;
+          else G.py = cellT + G.cell + r;
+        }
+        pushed = true;
+      }
+      if(!pushed) break;
+    }
+  };
+  G.px += dx; resolve();
+  G.py += dy; resolve();
+  return Math.hypot(G.px - startX, G.py - startY);
+}
+
+function update(dt, now){
+  // 粒子与飘字
+  for(const p of G.particles){ p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 130 * dt; p.life -= dt; }
+  G.particles = G.particles.filter(p => p.life > 0);
+  for(const f of G.floaters){ f.y -= 34 * dt; f.life -= dt; }
+  G.floaters = G.floaters.filter(f => f.life > 0);
+  if(G.shake > 0) G.shake = Math.max(0, G.shake - dt * 26);
+  if(G.bumpCooldown > 0) G.bumpCooldown -= dt;
+  if(G.gateOpening && G.gateOpen < 1){
+    G.gateOpen = Math.min(1, G.gateOpen + dt / 1.1);
+    if(G.gateOpen >= 1){ setObjective(); toast("铁门开启——前往灯塔之门！"); }
+  }
+  if(G.state !== "playing") return;
+  if(G.started) G.time += dt;
+
+  const speed = G.cell * 4.4; // 格/秒
+  let vx = 0, vy = 0;
+  const k = G.keys;
+  if(k.left) vx -= 1; if(k.right) vx += 1;
+  if(k.up) vy -= 1; if(k.down) vy += 1;
+  if(vx !== 0 || vy !== 0){
+    G.clickPath = null; G.clickMark = null;
+    const len = Math.hypot(vx, vy); vx /= len; vy /= len;
+  } else if(G.clickPath && G.clickPath.length){
+    const target = cellCenter(G.clickPath[0]);
+    const dx = target.x - G.px, dy = target.y - G.py;
+    const d = Math.hypot(dx, dy);
+    if(d < 4){ G.clickPath.shift(); if(!G.clickPath.length) G.clickMark = null; }
+    else { vx = dx / d; vy = dy / d; }
+  }
+  G.moving = (vx !== 0 || vy !== 0);
+  if(G.moving){
+    if(!G.started) G.started = true;
+    if(vx !== 0) G.face = vx > 0 ? 1 : -1;
+    const want = speed * dt;
+    const moved = tryMove(vx * want, vy * want);
+    // 持钥寻路穿门时会在开启中的铁门前短暂停步等待，不算撞墙、不取消路径
+    const waitingGate = G.gateOpening && G.gateOpen < 0.85;
+    if(moved < want * 0.25 && !waitingGate){
+      if(G.clickPath) { G.clickPath = null; G.clickMark = null; }
+      if(G.bumpCooldown <= 0){ AudioFX.bump(); G.shake = 2.2; G.bumpCooldown = 0.35; }
+    }
+    G.walkPhase += dt * 11;
+    G.distAcc += moved;
+    G.stepSoundAcc += moved;
+    if(G.stepSoundAcc > G.cell * 0.55){ G.stepSoundAcc = 0; AudioFX.step(); }
+    while(G.distAcc >= G.cell){ G.distAcc -= G.cell; G.steps++; }
+    revealAround();
+    updateHUD();
+  }
+  // 静止时也要检测拾取/开门/出口结算（站着贴门自动开），内部有状态守卫防重复触发
+  checkPickups(now);
+}
+
+function checkPickups(now){
+  const m = G.maze, pc = playerCell();
+  let hudDirty = false;
+  const near = c => Math.hypot(G.px - cellCenter(c).x, G.py - cellCenter(c).y) < G.cell * 0.52;
+  for(const s of m.shards){
+    if(!s.taken && near(s)){
+      s.taken = true; G.shardsGot++; hudDirty = true;
+      const c = cellCenter(s);
+      burst(c.x, c.y, "#a8ece2", 14, 90);
+      floater(c.x, c.y - G.cell * 0.5, "光屑 +" + G.shardsGot, "#a8ece2", 16);
+      AudioFX.shard(G.shardsGot);
+      if(G.shardsGot === m.shards.length) toast("光屑集齐！灯塔会更亮。");
+    }
+  }
+  if(!G.hasKey && G.gateOpen === 0 && !G.gateOpening && near(m.key)){
+    G.hasKey = true; hudDirty = true;
+    const c = cellCenter(m.key);
+    burst(c.x, c.y, "#ffd98a", 18, 110);
+    floater(c.x, c.y - G.cell * 0.6, "黄铜钥匙！", "#ffd98a", 19);
+    AudioFX.key();
+    toast("拿到黄铜钥匙——去开铁门。");
+    setObjective();
+  }
+  // 铁门交互：正交/斜邻格（距离 <=1.5）即触发；斜邻须至少一个正交中间格可通，
+  // 避免隔墙误开。静止贴门同样触发（checkPickups 每帧调用）。
+  const gdx = m.gate.x - pc.x, gdy = m.gate.y - pc.y;
+  const gateDist = Math.hypot(gdx, gdy);
+  const gateReachable = gateDist <= 1.5 && (gdx === 0 || gdy === 0
+    || m.grid[pc.y][m.gate.x] === 0 || m.grid[m.gate.y][pc.x] === 0);
+  if(gateDist > 1.5) G.gateLockedNotified = false;
+  if(G.gateOpen === 0 && !G.gateOpening && gateReachable){
+    if(G.hasKey){
+      G.gateOpening = true; G.hasKey = false; hudDirty = true;
+      setObjective();
+      AudioFX.gate();
+      const c = cellCenter(m.gate);
+      burst(c.x, c.y, "#c9a86a", 16, 80);
+      floater(c.x, c.y - G.cell * 0.7, "铁门开启中…", "#ffd98a", 17);
+    } else if(!G.gateLockedNotified){
+      // 无钥匙贴门只提示一次，离开范围后重置，避免静止时反复 toast/音效
+      G.gateLockedNotified = true;
+      AudioFX.locked();
+      toast("铁门锁着——需要黄铜钥匙。");
+    }
+  }
+  if(hudDirty) updateHUD();
+  if(near(m.exit) && G.gateOpen >= 0.85) winGame();
+}
+
+function winGame(){
+  G.state = "won";
+  AudioFX.win();
+  const c = cellCenter(G.maze.exit);
+  burst(c.x, c.y, "#ffd98a", 42, 170);
+  burst(c.x, c.y, "#a8ece2", 26, 130);
+  const total = G.maze.shards.length;
+  const shardRatio = total ? G.shardsGot / total : 1;
+  const parTime = G.maze.parSteps * 1.15 + total * 4;
+  let score = 100;
+  score -= Math.max(0, (G.time - parTime) / parTime) * 38;
+  score -= (1 - shardRatio) * 26;
+  score -= Math.max(0, (G.steps - G.maze.parSteps * 1.7)) / G.maze.parSteps * 14;
+  const grade = score >= 88 ? "S" : score >= 74 ? "A" : score >= 58 ? "B" : "C";
+  const labels = {S: "守 夜 人 的 荣 耀", A: "雾 海 中 的 明 灯", B: "稳 健 的 守 夜", C: "灯 还 亮 着 就 好"};
+  $("win-grade").textContent = grade;
+  $("win-grade-label").textContent = labels[grade];
+  $("win-time").textContent = fmtTime(G.time);
+  $("win-steps").textContent = G.steps;
+  $("win-shards").textContent = G.shardsGot + "/" + total;
+  $("win-explore").textContent = explorePct() + "%";
+  const prev = loadBest(G.diff);
+  let bestMsg;
+  if(!prev || G.time < prev.time){
+    saveBest(G.diff, {time: Math.round(G.time), grade});
+    bestMsg = "★ 新的最佳成绩（" + DIFFS[G.diff].name + "）！";
+  } else {
+    bestMsg = DIFFS[G.diff].name + "最佳：" + fmtTime(prev.time) + " · " + prev.grade + " 级";
+  }
+  $("win-best").textContent = bestMsg;
+  setTimeout(() => { if(G.state === "won") $("win-overlay").classList.remove("hidden"); }, 650);
+  updateHUD(); setObjective();
+}
+
+// ---------- 流程控制 ----------
+function showOverlay(id){
+  for(const o of ["title-overlay", "pause-overlay", "win-overlay"])
+    $(o).classList.toggle("hidden", o !== id);
+}
+function startGame(diff, level){
+  AudioFX.ensure(); AudioFX.click();
+  newGame(diff, level);
+  G.state = "playing";
+  showOverlay(null);
+  setObjective();
+  toast(DIFFS[diff].name + " · 第 " + level + " 关——提灯出发！");
+}
+function toTitle(){
+  G.state = "title";
+  // 标题背景：一局完整展示的雾海迷宫
+  G.diff = 1; G.level = 1;
+  G.maze = generateMaze(DIFFS[1].cols, DIFFS[1].rows, G.titleMazeSeed);
+  G.cell = Math.floor(Math.min(BOARD_W / G.maze.cols, BOARD_H / G.maze.rows));
+  G.ox = Math.floor((BOARD_W - G.cell * G.maze.cols) / 2);
+  G.oy = Math.floor((BOARD_H - G.cell * G.maze.rows) / 2);
+  const s = cellCenter(G.maze.start); G.px = s.x; G.py = s.y;
+  // 小地图边走边填：标题屏也只点亮起点附近，未探索区域不显示
+  G.explored = Array.from({length: G.maze.rows}, () => new Array(G.maze.cols).fill(false));
+  G.floorCount = G.maze.grid.flat().filter(v => v === 0).length;
+  G.exploredCount = 0;
+  G.hasKey = false; G.gateOpen = 0; G.gateOpening = false; G.gateLockedNotified = false;
+  G.shardsGot = 0; G.steps = 0; G.time = 0; G.started = false;
+  G.clickPath = null; G.clickMark = null; G.exitSeen = false; G.keySeen = false;
+  revealAround();
+  refreshBestLabels();
+  updateHUD(); setObjective();
+  showOverlay("title-overlay");
+}
+function togglePause(force){
+  if(G.state === "playing" || force === true && G.state !== "paused"){
+    if(G.state !== "playing") return;
+    G.state = "paused"; showOverlay("pause-overlay");
+  } else if(G.state === "paused"){
+    G.state = "playing"; showOverlay(null);
+  }
+}
+function toggleMute(){
+  AudioFX.ensure();
+  AudioFX.setMuted(!AudioFX.muted);
+  $("btn-mute").textContent = AudioFX.muted ? "取消静音" : "静音";
+  if(!AudioFX.muted) AudioFX.click();
+}
+
+// ---------- 输入 ----------
+const KEYMAP = {
+  KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down",
+  KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right"
+};
+window.addEventListener("keydown", e => {
+  if(KEYMAP[e.code]){ G.keys[KEYMAP[e.code]] = true; e.preventDefault(); }
+  else if(e.code === "Escape" || e.code === "KeyP"){ AudioFX.ensure(); togglePause(); }
+  else if(e.code === "KeyR"){ if(G.state === "playing" || G.state === "paused" || G.state === "won") startGame(G.diff, G.level); }
+  else if(e.code === "KeyM") toggleMute();
+  else if(e.code === "Enter" || e.code === "Space"){
+    if(G.state === "title") startGame(1, 1);
+    else if(G.state === "won" && !$("win-overlay").classList.contains("hidden")) startGame(G.diff, G.level + 1);
+    e.preventDefault();
+  }
+});
+window.addEventListener("keyup", e => { if(KEYMAP[e.code]) G.keys[KEYMAP[e.code]] = false; });
+
+canvas.addEventListener("pointerdown", e => {
+  AudioFX.ensure();
+  if(G.state !== "playing") return;
+  const rect = canvas.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (BOARD_W / rect.width);
+  const my = (e.clientY - rect.top) * (BOARD_H / rect.height);
+  const cx = Math.floor((mx - G.ox) / G.cell), cy = Math.floor((my - G.oy) / G.cell);
+  const m = G.maze;
+  if(cx < 0 || cy < 0 || cx >= m.cols || cy >= m.rows || m.grid[cy][cx] === 1) return;
+  // 持钥（或铁门已在开启/已开）时寻路把铁门视为可通过：走到门前自动开门再继续；
+  // 「被铁门封着」误提示只在没钥匙且门未开时出现
+  const gateBlocked = !G.hasKey && !G.gateOpening && G.gateOpen < 0.85;
+  const blocked = gateBlocked ? m.gate : null;
+  const path = bfsPath(m.grid, m.cols, m.rows, playerCell(), {x: cx, y: cy}, blocked);
+  if(path && path.length > 1){
+    G.clickPath = path.slice(1);
+    G.clickMark = {x: cx, y: cy};
+    AudioFX.click();
+  } else if(cx === m.gate.x && cy === m.gate.y && gateBlocked){
+    toast("铁门锁着——先找黄铜钥匙。"); AudioFX.locked();
+  } else if(path === null){
+    toast(gateBlocked ? "那条路被铁门封着——先找黄铜钥匙。" : "雾太浓，那条路走不通。");
+    AudioFX.locked();
+  }
+});
+
+document.querySelectorAll(".diff").forEach(el => {
+  el.addEventListener("click", () => startGame(parseInt(el.dataset.diff, 10), 1));
+});
+$("btn-pause").addEventListener("click", () => { AudioFX.ensure(); togglePause(); });
+$("btn-restart").addEventListener("click", () => { if(G.state !== "title") startGame(G.diff, G.level); });
+$("btn-mute").addEventListener("click", toggleMute);
+$("btn-resume").addEventListener("click", () => togglePause());
+$("btn-restart-pause").addEventListener("click", () => startGame(G.diff, G.level));
+$("btn-quit-pause").addEventListener("click", toTitle);
+$("btn-next").addEventListener("click", () => startGame(G.diff, G.level + 1));
+$("btn-again").addEventListener("click", () => startGame(G.diff, G.level));
+$("btn-quit-win").addEventListener("click", toTitle);
+
+// ---------- 主循环 ----------
+function frame(ts){
+  const dt = Math.min(0.05, G.lastTs ? (ts - G.lastTs) / 1000 : 0.016);
+  G.lastTs = ts;
+  update(dt, ts);
+  drawBoard(ts);
+  drawMinimap(ts);
+  if(G.state === "playing" && G.started) $("hud-time").textContent = fmtTime(G.time);
+  requestAnimationFrame(frame);
+}
+// 窗口自适应：舞台按原始尺寸设计，窗口较小时整体等比缩放，
+// 保证迷宫与 HUD 完整可见（点击坐标已按 canvas 实际矩形换算，缩放不影响操作）
+function fitStage(){
+  const stage = $("stage");
+  const s = Math.min(1, window.innerWidth / stage.offsetWidth,
+                        window.innerHeight / stage.offsetHeight);
+  stage.style.transform = "scale(" + s + ")";
+}
+window.addEventListener("resize", fitStage);
+fitStage();
+toTitle();
+requestAnimationFrame(frame);
+
+// 测试/调试钩子（不影响玩法）：供自动化试玩读取状态
+window.__foglight = {G, startGame, toTitle, bfs, bfsPath, playerCell, cellCenter, DIFFS};
+</script>
+</body>
+</html>
