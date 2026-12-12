@@ -1,108 +1,58 @@
-# 守灯人 · 雾海迷宫 Keeper of the Foglight
+# 守灯人 · 雾海迷宫 (Foglight Maze)
 
-黄昏的雾漫过海边石墙花园，灯塔的光还差最后一程。你是今晚的守灯人：
-提着油灯穿过程序生成的迷宫，拾起散落的**光屑**，取**黄铜钥匙**开启铁门，
-抵达**灯塔之门**——你走过的路，会在小地图上逐格点亮。
+黄昏雾海边，守灯人提着油灯穿过石墙迷宫：拾起散落的光屑，取黄铜钥匙
+打开铁门，抵达灯塔之门，把光重新点亮。
 
-原创作品：玩法、美术（Canvas 程序化绘制）、音效（WebAudio 合成）与名字均为原创，
-不使用任何外部素材，游戏运行零网络请求。
+**直接打开 `game/index.html` 即可离线游玩**（单文件、零网络请求、
+无外部素材，桌面浏览器键盘 + 鼠标）。
 
-## 怎么玩
+## 玩法
 
-- **直接玩**：双击 `game/index.html`（file:// 离线可玩）。
-- **本地服务**：Node 22 运行 `node main.ts`，打开 http://localhost:4173 。
-- 窗口较小时画面会自动等比缩放，迷宫与 HUD 始终完整可见。
+- 三个难度：微光 15×11 / 雾海 21×15 / 长夜 27×19，迷宫程序生成，
+  保证可达；铁门是真卡点——没钥匙时出口不可达，环路也绕不过去。
+- 收集 6 个光屑（门前/门后各半），找到黄铜钥匙，打开铁门，
+  抵达灯塔之门（出口）结算：用时 / 步数 / 光屑 / 探索 / S-A-B-C 评级。
+- 小地图边走边填，只显示探索过的区域；出口灯光穿雾可见，
+  HUD 实时显示用时、步数、光屑、探索进度与当前目标。
+- 移动顺滑不卡格；暂停、重开、静音齐全；最佳成绩本地保存；
+  小窗口自动等比缩放不裁切。
 
-### 操作
+## 操作
 
 | 操作 | 方式 |
 |---|---|
-| 移动 | `W A S D` / 方向键（平滑移动，贴墙滑动） |
-| 点击前往 | 鼠标点击任意可达格，自动寻路（按键即接管） |
-| 暂停 | `Esc` / `P` |
-| 重开本关 | `R` |
-| 静音 | `M` |
+| 移动 | WASD / 方向键，或鼠标点击地面自动寻路（按住拖拽改道） |
+| 持钥匙点出口 | 自动寻路穿过铁门（走到门前自动开门） |
+| 暂停 / 重开 / 静音 | P（或 Esc）/ R / M，也可点侧栏按钮 |
+| 开始 / 下一关 | Enter 或点击按钮；标题屏按 1/2/3 选难度 |
 
-### 规则
+## 设计要点（详见 DESIGN.md）
 
-1. 选难度：**微光** 15×11 / **雾海** 21×15 / **长夜** 27×19，关卡递进规模微增。
-2. 探索迷宫：未走过的区域被雾压暗，小地图只显示走过的地方，探索率实时统计。
-3. 拾**光屑**（多藏在死胡同），找**黄铜钥匙**——铁门封着通往出口的必经之路，
-   没有钥匙到不了灯塔之门。
-4. 抵达出口结算：用时、步数、光屑、探索率综合评级 **S / A / B / C**，
-   最佳成绩保存在浏览器本地。
+- 铁门压在起点→出口最短路约 70% 处，并逐个候选验证「堵门时出口
+  不可达」；钥匙放在门前区域远端（优先死胡同）。
+- 拾取 / 开门 / 结算每帧检测：静止贴铁门也开门；触发距离 1.5 格
+  覆盖斜邻，并有隔墙校验（斜邻两中间格全是墙时不误开）。
+- 评分基线 parSteps = 起点→钥匙 + 钥匙→铁门 + 铁门→出口三段 BFS
+  最短路之和，动态计算。
+- 美术全部 Canvas 程序化手绘（石墙、砂径、油灯光晕、雾幕、灯塔
+  光束），音效全部 WebAudio 合成。
 
-迷宫由种子程序生成（同难度同关卡可复现），生成时经 BFS 验证：
-出口、钥匙、全部光屑可达，且无钥匙时出口不可达。
+## 目录
 
-## 结构
+- `game/index.html` — 游戏本体（单文件）
+- `main.ts` — Node 22 入口：暂存 game/ 与 screenshots/ 并写 dossier.json
+- `screenshots/` — 真实试玩截图（标题 / 探索 / 开门 / 结算）
+- `DESIGN.md` — 设计稿
+- `vendor/makefun-game.ts` — 占位，提交前替换为官方 kit 原样文件
+- `LICENSE` — MIT
 
-```
-main.ts                  Node 22 入口（零依赖静态服务）
-vendor/makefun-game.ts   make.fun kit 文件位置（见文件内说明）
-game/index.html          游戏本体（单文件，全部逻辑/美术/音效）
-screenshots/             真实渲染截图
-DESIGN.md                设计文档
-LICENSE                  MIT
-```
+## English summary
 
-## English Summary
-
-**Keeper of the Foglight** is an original maze-exploration game. At dusk, fog
-rolls over a seaside stone-wall garden and the lighthouse is one last stretch
-away. You are tonight's keeper: carry your oil lamp through a procedurally
-generated maze, gather the scattered **light shards**, find the **brass key**
-to open the iron gate, and reach the **lighthouse door** — every path you walk
-lights up cell by cell on the minimap.
-
-### How to play
-
-- **Directly**: open `game/index.html` in a desktop browser (works offline via
-  `file://`, zero network requests).
-- **Local server**: run `node main.ts` with Node 22 and open
-  http://localhost:4173 .
-- On smaller windows the stage scales down proportionally so the maze and
-  HUD always stay fully visible.
-
-### Controls
-
-| Action | Input |
-|---|---|
-| Move | `W A S D` / arrow keys (smooth movement, wall sliding) |
-| Click to walk | Click any reachable cell to auto-pathfind (keys take over) |
-| Pause | `Esc` / `P` |
-| Restart level | `R` |
-| Mute | `M` |
-
-### Rules
-
-1. Pick a difficulty: **Glimmer** 15×11 / **Fogsea** 21×15 / **Long Night**
-   27×19; later levels grow slightly.
-2. Explore: unexplored areas are dimmed by fog, and the minimap only shows
-   where you have walked, with a live exploration percentage.
-3. Collect **light shards** (often hidden in dead ends) and find the **brass
-   key** — the iron gate blocks the only route to the exit, so the lighthouse
-   door is unreachable without it.
-4. Reaching the exit scores the run (time, steps, shards, exploration) with an
-   **S / A / B / C** grade; best results are saved in the browser locally.
-
-Mazes are generated from a seed (reproducible per difficulty and level) and
-verified with BFS at generation time: the exit, the key, and every shard are
-reachable, and the exit is unreachable without the key.
-
-### Structure
-
-```
-main.ts                  Node 22 entry point (zero-dependency static server)
-vendor/makefun-game.ts   make.fun kit file location (see notes inside)
-game/index.html          The game itself (single file: logic, art, audio)
-screenshots/             Real rendered screenshots
-DESIGN.md                Design document
-LICENSE                  MIT
-```
-
-### Originality
-
-An original work: gameplay, art (procedurally drawn on Canvas), sound effects
-(synthesized with WebAudio), and the name are all original. No external assets
-are used, and the game makes zero network requests.
+A lighthouse keeper crosses a fog-bound stone maze: gather six shards of
+light, find the brass key, open the iron gate (a true chokepoint — the exit
+is unreachable without the key), and reach the lighthouse door. Three
+difficulties, seeded procedural mazes with guaranteed reachability, a
+fog-of-war minimap that fills in as you explore, click-to-pathfind mouse
+control plus WASD, synthesized WebAudio sound, local best records, and an
+S/A/B/C rating against a BFS-derived par. One static HTML file, fully
+offline, zero network requests, no external assets.
