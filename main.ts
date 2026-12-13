@@ -59,7 +59,6 @@ const dossier = {
     "Minimap fills in as you explore; HUD tracks time, steps, shards, exploration",
     "Canvas hand-drawn art, WebAudio synthesized sound, no external assets",
   ],
-  generatedAt: new Date().toISOString(),
 };
 
 mkdirSync(outDir, { recursive: true });
