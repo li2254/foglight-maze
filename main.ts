@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = dirname(fileURLToPath(import.meta.url));
-const outDir = process.argv[2] ?? join(root, "dist");
+const outDir = process.argv[2] ?? process.env.MAKEFUN_OUTPUT_DIR ?? join(root, "dist");
 
 function listFiles(dir: string, prefix = ""): string[] {
   if (!existsSync(dir)) return [];
